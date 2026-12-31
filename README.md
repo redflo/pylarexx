@@ -47,7 +47,7 @@ At *calibration* you can add calibration values. Usually the values for temperat
 
 With the values List, you can alter p0, p1 .... as shown in the example config.
 
-*Note* Latest changes broke calibration with sensors with more than one sensor (Temp + RH). Will be fixed soon.
+For a device with multiple channels, list the display ID under `sensors` and use each channel's raw ID under `calibration`. For example, the TSN-TH70E with display ID `17208` uses `17208` for temperature and `17209` for relative humidity. Each channel has its own coefficients.
 
 ### Output
 
