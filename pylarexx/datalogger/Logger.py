@@ -32,7 +32,6 @@ class TLX00(object):
         self.devices=[]
         self.listeners=[]
         self.sensors={}
-        self.calibration={}
         self.requestBuffer = array.array('B', [0]*64)
         self.config={}
         self.detectUnknownSensors=True
@@ -84,18 +83,12 @@ class TLX00(object):
             for c in self.config['calibration']:
                 try:
                     sensorid=int(c['id'])
-                    sensor = self.getConfiguredSensor(sensorid)
-                    if sensor is None:
-                        # A second channel may only be discovered when its first
-                        # measurement arrives. Its display ID must be configured.
-                        channel = ArexxSensorDetector().detectDevice(sensorid)
-                        if not channel or not self.getConfiguredSensor(channel.displayid):
-                            logging.error('Calibration values found for sensor %i, but sensor not defined in config', sensorid)
-                            continue
-                    values = self.calibration.setdefault(str(sensorid), {})
-                    values.update({int(n): float(v) for n, v in c['values'].items()})
-                    if sensor is not None:
-                        sensor.calibrate(values)
+                    if not sensorid in self.sensors:
+                        logging.error('Calibration values found for sensor %i, but sensor not defined in config',sensorid)
+                        continue;
+                    for n,v in c['values'].items():
+                        self.sensors[sensorid].calibrationValues[n] = float(v)
+                        logging.debug("Calibration value for sensor %d oder %d value %f"%(sensorid,n,float(v)))
                 except Exception as e:
                     logging.error('Error in config section calibration: %s',e)
                     logging.debug('Stacktrace: ',exc_info=True)
@@ -116,10 +109,6 @@ class TLX00(object):
             if 'DetectUnknownSensors' in self.config['config']:
                 self.detectUnknownSensors=bool(self.config['config']['DetectUnknownSensors'])
 
-    def getConfiguredSensor(self, sensorid):
-        # Detected sensors use string keys, explicitly typed entries use integers.
-        return self.sensors.get(str(sensorid)) or self.sensors.get(int(sensorid))
-
     # detect sensor and return it. Returns False, if no sensor was detected.
     # If detectUnknownSensors is set to false, return a sensor only if it is in config via displayid
 
@@ -131,14 +120,12 @@ class TLX00(object):
             logging.debug("Detected Sensor: %s(%s)" % (detected_sensor.id, detected_sensor.type) )
             if name != None:
                 detected_sensor.setName(name)
-            else:
-                configured = self.getConfiguredSensor(detected_sensor.displayid)
-                if configured is not None:
-                    detected_sensor.setName(configured.name)
-                    is_in_config = True
-            # Share the display name, but keep calibration per raw channel.
-            if detected_sensor.id in self.calibration:
-                detected_sensor.calibrate(self.calibration[detected_sensor.id])
+            else:# check if we have a sensor in config with the same display id. Then copy name
+                for sensor in self.sensors.items():
+                    if sensor[0] == detected_sensor.displayid:
+                        detected_sensor.setName(sensor[1].name)
+                        logging.info("Setting name of detected sensor to: %s" % detected_sensor.name)
+                        is_in_config=True
         if self.detectUnknownSensors or is_in_config:
             return detected_sensor
         return False
